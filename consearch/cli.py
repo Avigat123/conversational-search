@@ -30,7 +30,17 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-q", "--question", help="Ask a single question and exit.")
     ap.add_argument("--ingest", nargs="*", default=[], metavar="FILE", help="Local .txt/.md files to search.")
     ap.add_argument("-v", "--verbose", action="store_true", help="Show tool calls and step counts.")
+    ap.add_argument("--web", action="store_true", help="Launch the web frontend and HTTP API server.")
+    ap.add_argument("--host", default="127.0.0.1", help="Host for the web server (default: 127.0.0.1).")
+    ap.add_argument("--port", type=int, default=8000, help="Port for the web server (default: 8000).")
     args = ap.parse_args(argv)
+
+    if args.web:
+        import uvicorn
+
+        print(f"Starting Conversational Search web UI at http://{args.host}:{args.port}")
+        uvicorn.run("consearch.api:app", host=args.host, port=args.port)
+        return 0
 
     session = _build(args.ingest)
 

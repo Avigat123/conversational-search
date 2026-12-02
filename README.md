@@ -70,12 +70,12 @@ copy .env.example .env
 notepad .env
 ```
  
-Set your key (see [Configuration](#configuration) for the full list):
+Set your key (defaults target Groq's free tier; see [Configuration](#configuration) for Gemini, OpenRouter, and Ollama):
  
 ```
-LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
-LLM_API_KEY=paste-your-gemini-key-here
-CONSEARCH_MODEL=gemini-2.5-flash
+LLM_BASE_URL=https://api.groq.com/openai/v1
+LLM_API_KEY=paste-your-groq-key-here
+CONSEARCH_MODEL=openai/gpt-oss-20b
 SEARCH_PROVIDER=duckduckgo
 ```
  
@@ -86,7 +86,8 @@ The app reads `.env` itself, so you don't need to load it into the shell.
 **5. Run it.**
  
 ```powershell
-python -m consearch
+python -m consearch            # interactive terminal chat
+python -m consearch --web      # web UI at http://127.0.0.1:8000
 ```
  
 ### Linux (Ubuntu / Debian)
@@ -128,23 +129,24 @@ nano .env        # or any editor
 Set your key, the same as in the Windows section:
  
 ```
-LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
-LLM_API_KEY=paste-your-gemini-key-here
-CONSEARCH_MODEL=gemini-2.5-flash
+LLM_BASE_URL=https://api.groq.com/openai/v1
+LLM_API_KEY=paste-your-groq-key-here
+CONSEARCH_MODEL=openai/gpt-oss-20b
 SEARCH_PROVIDER=duckduckgo
 ```
  
 **5. Run it.**
  
 ```bash
-python -m consearch
+python -m consearch            # interactive terminal chat
+python -m consearch --web      # web UI at http://127.0.0.1:8000
 ```
  
 ### Notes on `.env`
  
 - Write `KEY=value` with no spaces around `=` and no quotes unless the value contains spaces.
 - Lines starting with `#` are comments. A trailing `# comment` after a value is also ignored.
-- Real environment variables override `.env`. This matters if a value is already set in your shell.
+- `.env` is loaded automatically from the project root and overrides stale shell environment variables (`override=True`), so edits to `.env` take effect on the next run.
 - Never commit `.env` or share it. It holds your API key. The included `.gitignore` already excludes it.
 ---
  
@@ -192,14 +194,36 @@ python -m consearch --ingest notes/architecture.md specs/api.txt
  
 Ingested files become numbered sources, searched alongside the web. Only `.txt` and `.md` files are supported.
  
-### HTTP API
+### Web UI & HTTP API
  
-```
+```bash
 pip install uvicorn            # already in requirements.txt
-uvicorn consearch.api:app --reload
+python -m consearch --web      # or: uvicorn consearch.api:app --reload
 ```
  
-Then open http://127.0.0.1:8000/docs for the interactive API page. On Windows PowerShell, use `Invoke-RestMethod` instead of `curl`:
+Optional flags: `--host 0.0.0.0 --port 8000`.
+ 
+Open **http://127.0.0.1:8000** in your browser for the built-in web interface (or **http://127.0.0.1:8000/docs** for the interactive FastAPI docs). The web frontend provides:
+ 
+- **Conversational search & follow-up resolution:** Displays the rewritten standalone query when follow-ups are condensed.
+- **Interactive footnotes & source registry:** Click inline `[1]` markers to jump to and highlight cited sources, or open the **Sources** drawer to inspect all web/local sources gathered in the session.
+- **Inspectable reasoning trace:** Expand `N search steps` on any answer to see the exact `web_search`, `fetch_page`, and `search_memory` calls.
+- **Saved History:** Conversations are saved locally in the browser (`History` drawer) with search filtering, inline renaming, relative timestamps, single/bulk deletion, and automatic backend hydration when resuming older threads after a server restart.
+- **Local file indexing & theme toggle:** Use `+ Index file` to upload `.txt` or `.md` files directly into session memory, and switch between `Light` and `Dark` themes.
+ 
+Available HTTP endpoints:
+ 
+| Method & Path | Purpose |
+|---|---|
+| `GET /` | Serves the web frontend (`consearch/static/index.html`) |
+| `GET /api/config` | Returns active model, search provider, embedder, step limit, and key status |
+| `POST /ask` | Runs a turn (`{session_id, question, history?, sources?}`) and returns answer, sources, steps, trace, and `standalone_query` |
+| `GET /sessions/{session_id}/sources` | Lists all numbered sources in the session's registry |
+| `POST /sessions/{session_id}/ingest` | Indexes a `.txt`/`.md` document (`{filename, content}`) into the session |
+| `POST /sessions/{session_id}/restore` | Hydrates `history` and `sources` when resuming a saved conversation |
+| `DELETE /sessions/{session_id}` | Resets and clears an in-memory session |
+ 
+On Windows PowerShell, you can call the API directly with `Invoke-RestMethod`:
  
 ```powershell
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/ask -ContentType "application/json" `
@@ -289,17 +313,22 @@ Leave `LLM_API_KEY` empty. Ollama runs as a background service after install. If
 ```
 conversational-search/
 ├── consearch/
-│   ├── config.py     # settings and .env loading
-│   ├── llm.py        # OpenAI-compatible client with tool calling and rate-limit retries
-│   ├── agent.py      # agentic loop, system prompt, step budget
-│   ├── tools.py      # tool schemas and dispatch (web_search, fetch_page, search_memory)
-│   ├── search.py     # free search providers (DuckDuckGo, Wikipedia, SearXNG) and page fetcher
-│   ├── rag.py        # chunking, embedders (TF-IDF / sentence-transformers), vector index
-│   ├── sources.py    # source registry and citation verification
-│   ├── session.py    # conversation memory, follow-up condensation, entry point
-│   ├── cli.py        # terminal app
-│   └── api.py        # FastAPI endpoint
+│   ├── static/
+│   │   ├── index.html  # Web UI markup
+│   │   ├── styles.css  # Light/dark editorial theme
+│   │   └── app.js      # History, drawer, citations, and API client
+│   ├── config.py       # settings and .env loading
+│   ├── llm.py          # OpenAI-compatible client with tool calling and rate-limit retries
+│   ├── agent.py        # agentic loop, system prompt, step budget
+│   ├── tools.py        # tool schemas and dispatch (web_search, fetch_page, search_memory)
+│   ├── search.py       # free search providers (DuckDuckGo, Wikipedia, SearXNG) and page fetcher
+│   ├── rag.py          # chunking, embedders (TF-IDF / sentence-transformers), vector index
+│   ├── sources.py      # source registry and citation verification
+│   ├── session.py      # conversation memory, follow-up condensation, session restore
+│   ├── cli.py          # terminal app and --web launcher
+│   └── api.py          # FastAPI HTTP API and static UI server
 ├── tests/test_core.py
+├── report.tex          # LaTeX technical report
 ├── .env.example
 ├── .gitignore
 └── requirements.txt

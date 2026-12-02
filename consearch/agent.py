@@ -29,6 +29,7 @@ class AgentResult:
     sources: list[Source]
     steps: int
     trace: list[str] = field(default_factory=list)
+    standalone_query: str = ""
 
 
 class Agent:

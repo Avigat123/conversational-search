@@ -31,17 +31,33 @@ class ConversationSession:
     def ask(self, question: str) -> AgentResult:
         standalone = self._condense(question)
         result = self.agent.run(standalone, self._recent_history, self.workspace)
+        result.standalone_query = standalone
         self.history.append({"role": "user", "content": question})
         self.history.append({"role": "assistant", "content": result.text})
         return result
+
+    def ingest_text(self, title: str, text: str, location: str | None = None) -> Source:
+        """Make in-memory text content searchable by the agent."""
+        src = self.workspace.registry.add(title, location or f"local://{title}", kind="local")
+        self.workspace.index.add_text(text, src.id)
+        return src
 
     def ingest_file(self, path: str) -> Source:
         """Make a local .txt or .md file searchable by the agent."""
         p = Path(path)
         text = p.read_text(encoding="utf-8", errors="replace")
-        src = self.workspace.registry.add(p.name, str(p.resolve()), kind="local")
-        self.workspace.index.add_text(text, src.id)
-        return src
+        return self.ingest_text(p.name, text, str(p.resolve()))
+
+    def restore(self, history: list[dict], sources: list[dict] | None = None) -> None:
+        """Hydrate history and source registry when resuming a saved session."""
+        for msg in history:
+            role, content = msg.get("role"), msg.get("content")
+            if role in ("user", "assistant") and content:
+                self.history.append({"role": role, "content": content})
+        for src in sorted(sources or [], key=lambda s: s.get("id", 0)):
+            url = src.get("url", "")
+            if url:
+                self.workspace.registry.add(src.get("title", "") or url, url, kind=src.get("kind", "web"))
 
     def _condense(self, question: str) -> str:
         if not self.history:

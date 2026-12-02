@@ -111,3 +111,55 @@ def test_agent_forces_answer_when_budget_runs_out():
     result = session.ask("anything")
     assert result.text == "Best effort answer."
     assert llm.calls[-1]["tools"] is None  # final call has no tools
+
+
+def test_api_endpoints_and_static_frontend():
+    from consearch import api
+
+    session_id = "test-api-session"
+    api.sessions.pop(session_id, None)
+
+    call = ToolCall("t1", "search_memory", {"query": "architecture"})
+    llm = ScriptedLLM([
+        _assistant(calls=[call]),
+        _assistant("The engine uses an episodic RAG index [1]."),
+    ])
+    api.sessions[session_id] = new_session(Settings(), llm=llm, web=FakeWeb())
+
+    try:
+        # Static index and config endpoint
+        resp_index = api.index()
+        assert str(resp_index.path).endswith("index.html")
+        cfg = api.get_config()
+        assert "model" in cfg and "search_provider" in cfg
+
+        # Ingest document and list sources
+        src = api.ingest_document(session_id, api.IngestRequest(filename="notes.md", content="Episodic RAG index details."))
+        assert src.id == 1 and src.kind == "local"
+        assert len(api.list_sources(session_id)) == 1
+
+        # Ask question and verify standalone_query + sources
+        out = api.ask(api.AskRequest(session_id=session_id, question="Explain the architecture"))
+        assert "[1]" in out.answer
+        assert out.standalone_query == "Explain the architecture"
+        assert [s.id for s in out.sources] == [1]
+
+        # Reset clears session
+        api.reset(session_id)
+        assert api.list_sources(session_id) == []
+
+        # Restore hydrates history and source registry for follow-up continuity
+        restored = api.restore_session(
+            session_id,
+            api.RestoreRequest(
+                history=[
+                    api.HistoryMessage(role="user", content="Who designed the Eiffel Tower?"),
+                    api.HistoryMessage(role="assistant", content="Gustave Eiffel's firm designed it [1]."),
+                ],
+                sources=[api.SourceOut(id=1, title="Eiffel Tower", url="https://en.wikipedia.org/wiki/Eiffel_Tower", kind="web")],
+            ),
+        )
+        assert [s.id for s in restored] == [1]
+        assert len(api.sessions[session_id].history) == 2
+    finally:
+        api.sessions.pop(session_id, None)

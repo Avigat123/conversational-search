@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>consearch</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="page">
+    <!-- Minimal top navigation -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-left">
+          <a href="/" class="wordmark" id="home-link">consearch</a>
+        </div>
+        <nav class="topbar-actions" aria-label="Workspace controls">
+          <button type="button" id="history-btn" class="nav-btn">History <span id="history-count" class="nav-count"></span></button>
+          <button type="button" id="sources-btn" class="nav-btn">Sources <span id="registry-count" class="nav-count">0</span></button>
+          <button type="button" id="attach-btn" class="nav-btn">+ Index file</button>
+          <button type="button" id="new-chat-btn" class="nav-btn">New</button>
+          <button type="button" id="theme-toggle-btn" class="nav-btn" aria-label="Toggle color theme">Dark</button>
+        </nav>
+      </div>
+    </header>
+
+    <input id="file-input" type="file" accept=".txt,.md,text/plain,text/markdown" multiple hidden />
+
+    <!-- Main single-column workspace -->
+    <main class="main">
+      <!-- Centered initial search screen -->
+      <section id="welcome-state" class="landing">
+        <div class="landing-inner">
+          <h1 class="landing-title">consearch</h1>
+          <p class="landing-subtitle">Conversational web &amp; document search with cited sources.</p>
+
+          <form id="landing-form" class="search-box landing-search">
+            <input
+              id="landing-input"
+              type="text"
+              class="search-input"
+              placeholder="Ask a question..."
+              autocomplete="off"
+              autofocus
+            />
+            <button type="submit" id="landing-submit" class="search-submit">Search</button>
+          </form>
+
+          <div class="examples">
+            <span class="examples-label">Examples:</span>
+            <button type="button" class="example-link" data-query="Who designed the Eiffel Tower?">Who designed the Eiffel Tower?</button>
+            <span class="sep">&middot;</span>
+            <button type="button" class="example-link" data-query="How does TF-IDF differ from dense embeddings?">TF-IDF vs dense embeddings</button>
+            <span class="sep">&middot;</span>
+            <button type="button" class="example-link" data-query="What is retrieval-augmented generation?">What is RAG?</button>
+          </div>
+
+          <div id="landing-status" class="status-note"></div>
+        </div>
+      </section>
+
+      <!-- Active search thread -->
+      <section id="thread-view" class="thread-view hidden">
+        <div id="messages-container" class="results-stream"></div>
+
+        <div class="bottom-bar-wrap">
+          <div id="error-banner" class="error-banner hidden" role="alert"></div>
+          <div id="ingest-toast" class="ingest-toast hidden" aria-live="polite"></div>
+          <form id="ask-form" class="search-box bottom-search">
+            <textarea
+              id="question-input"
+              class="search-textarea"
+              rows="1"
+              placeholder="Ask a follow-up question..."
+              aria-label="Ask a follow-up question"
+            ></textarea>
+            <div class="search-controls">
+              <button type="button" id="reset-session-btn" class="subtle-btn" title="Clear this conversation">Clear</button>
+              <button type="submit" id="send-btn" class="search-submit" disabled>Search</button>
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <!-- Slide-over Drawer for History / Sources -->
+    <div id="drawer-backdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
+    <aside id="drawer" class="drawer hidden" aria-label="Session details">
+      <div class="drawer-header">
+        <h2 id="drawer-title" class="drawer-title">Sources</h2>
+        <button type="button" id="close-drawer-btn" class="nav-btn" aria-label="Close panel">Close</button>
+      </div>
+      <div id="drawer-body" class="drawer-body"></div>
+    </aside>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
