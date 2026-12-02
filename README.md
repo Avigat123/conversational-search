@@ -11,9 +11,62 @@ A search system that remembers the conversation, understands follow-up questions
 | **Agentic search** | The model chooses tools in a loop (`search_memory`, `web_search`, `fetch_page`) and stops when it has enough evidence |
  
 Every factual claim is tied to a numbered source. Citations are checked in code, and any marker that points at a source the system never retrieved is removed before you see the answer.
- 
+
 ---
- 
+
+## Pipeline & How It Works
+
+```text
+  User Question (CLI / Web UI / API)
+                 │
+                 ▼
+  ┌────────────────────────────────────────┐
+  │ 1. Query Condensation (session.py)     │  Rewrites follow-ups ("What about its height?")
+  │    Uses last N turns of history        │  into standalone queries ("height of Eiffel Tower")
+  └──────────────┬─────────────────────────┘
+                 │
+                 ▼
+  ┌────────────────────────────────────────┐
+  │ 2. Agentic Search Loop (agent.py)      │◀─── Up to CONSEARCH_MAX_STEPS (default: 6)
+  │    LLM chooses & invokes JSON tools    │
+  └──────┬──────────────────────▲──────────┘
+         │                      │ tool outputs ([1], [2]...)
+         ▼                      │
+  ┌────────────────────────────────────────┐
+  │ 3. Tool Execution & Episodic Memory    │
+  │    • search_memory ─▶ RAGIndex (TF-IDF)│
+  │    • web_search    ─▶ DDG/Wiki/SearXNG │──▶ Registers URLs in SourceRegistry
+  │    • fetch_page    ─▶ HTML text parser │    & indexes 180-word chunks
+  └──────────────┬─────────────────────────┘
+                 │
+                 ▼
+  ┌────────────────────────────────────────┐
+  │ 4. Citation Verification (sources.py)  │  Normalizes [1] / 【1】 markers & strips any ID
+  │    Validates against SourceRegistry    │  not actually retrieved during the session
+  └──────────────┬─────────────────────────┘
+                 │
+                 ▼
+    Grounded Answer + Verified Sources [1][2]
+```
+
+### Step-by-Step Walkthrough
+
+1. **Input & Session Management (`cli.py` / `api.py` / `session.py`):**
+   Your question enters through the terminal CLI (`python -m consearch`), the Web UI (`python -m consearch --web`), or `POST /ask`. Each conversation maintains its own turn history and episodic workspace.
+2. **Follow-Up Condensation (`session.py`):**
+   On turn 1, the query passes straight through. On follow-up turns, `_condense()` sends the recent conversation window (`CONSEARCH_HISTORY_TURNS`, default `6`) to the LLM so pronouns and implicit references (*"it"*, *"he"*, *"the second one"*) are resolved into a self-contained search question.
+3. **Agentic Tool Loop (`agent.py` + `tools.py` + `llm.py`):**
+   The agent runs an OpenAI-compatible tool-calling loop with a step budget (`CONSEARCH_MAX_STEPS`, default `6`) over three tools:
+   - **`search_memory(query)`** — Searches chunks already gathered earlier in the conversation (from prior web searches, fetched pages, or uploaded `.txt`/`.md` files) before making new network requests.
+   - **`web_search(query)`** — Queries the active search provider (`duckduckgo`, `wikipedia`, or `searxng` via `search.py`), assigns sequential source IDs (`[1]`, `[2]`, ...), and indexes the snippets.
+   - **`fetch_page(url)`** — Downloads the full web page via `urllib`, strips boilerplate HTML (`script`, `style`, `nav`, `footer`, etc.), indexes its text, and returns up to `CONSEARCH_FETCH_CHARS` characters (default `4000`).
+4. **Episodic Vector Index (`rag.py`):**
+   Retrieved pages and local documents are split into overlapping word chunks (`CONSEARCH_CHUNK_WORDS=180`, `CONSEARCH_CHUNK_OVERLAP=30`) and ranked via cosine similarity using `tfidf` (`scikit-learn` + `numpy`, offline default) or `sentence-transformers`.
+5. **Citation Verification & Output (`sources.py`):**
+   Before returning the final response, `extract_citations()` normalizes alternative bracket styles (e.g., `【1】` → `[1]`), verifies every `[N]` against the session's `SourceRegistry`, deletes any fabricated or unretrieved markers, and returns the cleaned answer with its ordered bibliography.
+
+---
+
 ## Free stack
  
 | Need | Option | Key? | Notes |
